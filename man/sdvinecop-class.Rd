@@ -33,6 +33,20 @@ stored: it is the last lag at which \eqn{|\tau_k|} exceeds \code{tautol}, capped
 at \code{maxlag}, and at least the number of explicit pair copulas; for a pure
 AR tail it is the AR order. The fitted and simulated process is therefore
 always a finite-order Markov chain.
+
+If \code{deltol} is set, the effective lag follows the information rule instead:
+with \eqn{\alpha_k = \sin(\pi\tau_k/2)} the partial autocorrelations of the
+Gaussian twin of the kpacf, the information discarded by truncating at lag
+\eqn{K} is
+\deqn{\delta_K = -\tfrac12 \sum_{k>K} \log(1-\alpha_k^2),}
+and \eqn{K} is the smallest lag with \eqn{\delta_K <} \code{deltol}, capped at
+\code{maxlag} and at least the number of explicit pair copulas (and 1). For a
+pure AR tail the rule gives the AR order, as before. For a tail family
+other than \code{"gauss"}, and for \code{"ivt"} lags beyond the explicit pairs, the
+Gaussian formula is applied at the Kendall's tau of those lags: this is exact
+for \code{tail = "gauss"} and slightly conservative otherwise. The sum beyond the
+lags computed is extrapolated (geometric decay, or the \eqn{1/k^2} bound
+for slowly decaying partial autocorrelations).
 }
 \section{Slots}{
 
@@ -49,6 +63,10 @@ or \code{bicop_dist} objects (free mode).}
 \item{\code{tail}}{the tail family: a \link[=pc-class]{pc} object (tied mode), or \code{NULL}.}
 
 \item{\code{tautol,maxlag}}{the tolerance and cap defining the effective lag.}
+
+\item{\code{deltol}}{the tolerance on the information discarded by truncation per
+observation, which replaces \code{tautol} as the rule for the effective lag when
+it is not \code{NA} (\code{NA_real_} when unset).}
 
 \item{\code{vt}}{the fulcrums \code{c(delta1, delta2)} of the linear v-transforms
 of the inverse-v-transformed (\code{"ivt"}) pair copulas, shared by all of them

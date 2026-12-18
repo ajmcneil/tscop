@@ -93,13 +93,13 @@ dv_tau_positive <- function(model, k) {
 }
 
 # Starting model for the search: a fitted d-vine of the same data.
-dv_auto_start <- function(U, start, tautol, maxlag, pseudo, control) {
-  if (is(start, "sdvinecopfit")) return(tsfit(U, start@model, pseudo = pseudo, control = control))
-  if (is(start, "sdvinecop")) return(tsfit(U, start, pseudo = pseudo, control = control))
+dv_auto_start <- function(U, start, tautol, maxlag, pseudo, control, deltol = NULL, trunc = NULL) {
+  if (is(start, "sdvinecopfit")) return(tsfit(U, start@model, pseudo = pseudo, control = control, trunc = trunc))
+  if (is(start, "sdvinecop")) return(tsfit(U, start, pseudo = pseudo, control = control, trunc = trunc))
   if (is(start, "armacopfit") || is(start, "arfactcopfit")) start <- start@model
   if (is(start, "gausscop")) {
-    return(tsfit(U, sdvinecop(start, tautol = tautol, maxlag = maxlag), pseudo = pseudo,
-                 control = control))
+    return(tsfit(U, sdvinecop(start, tautol = tautol, maxlag = maxlag, deltol = deltol), pseudo = pseudo,
+                 control = control, trunc = trunc))
   }
   stop("'start' must be an armacop (or arfactcop) model or fit, or a sdvinecop or sdvinecopfit object")
 }
@@ -171,8 +171,13 @@ dv_accept <- function(ic_new, ic0, ll_new, ll0, accepttol) {
 #'   recommended for long series (a BIC-style charge per lag). With a positive `accepttol` an improvement below it
 #'   counts as a strike, so the search can stop earlier.
 #' @param pseudo `TRUE` if `U` are pseudo-observations; passed to [tsfit()].
-#' @param tautol,maxlag effective lag settings for new models (ignored if
-#'   `start` is already a d-vine).
+#' @param tautol,maxlag,deltol effective lag settings for new models (ignored if
+#'   `start` is already a d-vine). The search does not depend on them: it only
+#'   forwards them to the models it builds, and the rule that skips lags with
+#'   \eqn{|\tau_k| \le} `tautol` is unchanged. See [sdvinecop()] for `deltol`.
+#' @param trunc `NULL` (default) or a positive number `c`: each model is fitted
+#'   with the effective lag rule `deltol = c / n` (see [tsfit()]; `c = 0.1` is
+#'   recommended). It also applies when `start` is already a d-vine.
 #' @param control list of control parameters for [stats::optim()].
 #' @param verbose logical: print a line per lag.
 #'
@@ -200,7 +205,7 @@ dv_accept <- function(ic_new, ic0, ll_new, ll0, accepttol) {
 autodvinecop <- function(U, start, nreplace = 10, choices = .auto_choices, aux = NULL,
                          criterion = "AIC", ICtol = 0.5, nstrike = 3, screen = TRUE,
                          ntop = 2, accepttol = 4, pseudo = TRUE, tautol = 1e-4, maxlag = Inf,
-                         control = list(), verbose = TRUE) {
+                         deltol = NULL, trunc = NULL, control = list(), verbose = TRUE) {
   criterion <- match.arg(criterion, c("AIC", "BIC", "AICc"))
   choices <- tolower(choices)
   if (!all(choices %in% .auto_allowed)) {
@@ -224,7 +229,7 @@ autodvinecop <- function(U, start, nreplace = 10, choices = .auto_choices, aux =
     stop("autodvinecop does not support models with nonlinear v-transforms (vttype = \"v2p\")", call. = FALSE)
   }
 
-  best <- dv_auto_start(U, start, tautol, maxlag, pseudo, control)
+  best <- dv_auto_start(U, start, tautol, maxlag, pseudo, control, deltol, trunc)
   K0 <- length(best@model@pairs)
   pad <- 0L
   strike <- 0L
@@ -276,10 +281,10 @@ autodvinecop <- function(U, start, nreplace = 10, choices = .auto_choices, aux =
     base_pairs <- c(cur@pairs, rep(list(pc("gauss")), pad))
     fit_with <- function(sp) {
       m <- sdvinecop(cur@kpacf, pairs = c(base_pairs, list(sp)), tail = cur@tail,
-                    tautol = cur@tautol, maxlag = cur@maxlag,
+                    tautol = cur@tautol, deltol = dv_deltol_arg(cur@deltol), maxlag = cur@maxlag,
                     vt = if (length(cur@vt)) cur@vt else NULL, vtfix = cur@vtfix)
       m@vtpar <- cur@vtpar
-      tryCatch(suppressWarnings(tsfit(u, m, pseudo = pseudo, control = control)),
+      tryCatch(suppressWarnings(tsfit(u, m, pseudo = pseudo, control = control, trunc = trunc)),
                error = function(err) NULL)
     }
     fits <- lapply(sel, fit_with)

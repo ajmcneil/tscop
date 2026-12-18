@@ -16,7 +16,8 @@ sdvinecop(
   vtfix = character(0),
   nl = "auto",
   nltau = 0.02,
-  vtpar = NULL
+  vtpar = NULL,
+  deltol = NULL
 )
 }
 \arguments{
@@ -82,6 +83,13 @@ defines \code{L} for \code{nl = "auto"} (default 0.02).}
 \code{vtfix = character(0)}; \code{"none"} is \code{vtfix = c("delta1", "delta2")};
 \code{"common"} ties the two (linear) fulcrums, which is the process-level
 model of \code{\link[=vtscop]{vtscop()}} with a linear v-transform.}
+
+\item{deltol}{\code{NULL} (the default: the effective lag follows \code{tautol}) or a
+positive number: the tolerance on the information discarded by truncating
+the process at the effective lag, per observation (see Details). When set,
+it replaces \code{tautol} as the truncation rule. The tolerance is absolute; use
+\code{tsfit(U, model, trunc = c)} to set \code{deltol = c / n} from the sample size
+when fitting (recommended: \code{trunc = 0.1}).}
 }
 \value{
 An object of class \link[=sdvinecop-class]{sdvinecop}.

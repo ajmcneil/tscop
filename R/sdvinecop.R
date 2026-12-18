@@ -28,6 +28,20 @@
 #' AR tail it is the AR order. The fitted and simulated process is therefore
 #' always a finite-order Markov chain.
 #'
+#' If `deltol` is set, the effective lag follows the information rule instead:
+#' with \eqn{\alpha_k = \sin(\pi\tau_k/2)} the partial autocorrelations of the
+#' Gaussian twin of the kpacf, the information discarded by truncating at lag
+#' \eqn{K} is
+#' \deqn{\delta_K = -\tfrac12 \sum_{k>K} \log(1-\alpha_k^2),}
+#' and \eqn{K} is the smallest lag with \eqn{\delta_K <} `deltol`, capped at
+#' `maxlag` and at least the number of explicit pair copulas (and 1). For a
+#' pure AR tail the rule gives the AR order, as before. For a tail family
+#' other than `"gauss"`, and for `"ivt"` lags beyond the explicit pairs, the
+#' Gaussian formula is applied at the Kendall's tau of those lags: this is exact
+#' for `tail = "gauss"` and slightly conservative otherwise. The sum beyond the
+#' lags computed is extrapolated (geometric decay, or the \eqn{1/k^2} bound
+#' for slowly decaying partial autocorrelations).
+#'
 #' @slot name short description.
 #' @slot mode `"tied"` or `"free"`.
 #' @slot kpacf a Gaussian copula process ([gausscop-class]), or `NULL`.
@@ -35,6 +49,9 @@
 #'   or `bicop_dist` objects (free mode).
 #' @slot tail the tail family: a [pc-class] object (tied mode), or `NULL`.
 #' @slot tautol,maxlag the tolerance and cap defining the effective lag.
+#' @slot deltol the tolerance on the information discarded by truncation per
+#'   observation, which replaces `tautol` as the rule for the effective lag when
+#'   it is not `NA` (`NA_real_` when unset).
 #' @slot vt the fulcrums `c(delta1, delta2)` of the linear v-transforms
 #'   of the inverse-v-transformed (`"ivt"`) pair copulas, shared by all of them
 #'   (`delta1` applies to the earlier and `delta2` to the later variable of
@@ -86,7 +103,7 @@
 #' @exportClass sdvinecop
 setClass("sdvinecop", slots = c(
   name = "character", mode = "character", kpacf = "gausscopOrNULL",
-  pairs = "list", tail = "pcOrNULL", tautol = "numeric", maxlag = "numeric",
+  pairs = "list", tail = "pcOrNULL", tautol = "numeric", deltol = "numeric", maxlag = "numeric",
   K = "integer", Klimit = "character", vt = "numeric", vtpar = "character",
   vttype = "character", vtshape = "numeric", vtfix = "character", nl = "numeric", nltau = "numeric",
   L = "integer", Llimit = "character"
@@ -101,6 +118,9 @@ dv_has_ivt <- function(object) {
 setValidity("sdvinecop", function(object) {
   if (!(object@mode %in% c("tied", "free"))) return("'mode' must be \"tied\" or \"free\"")
   if (length(object@tautol) != 1L || !(object@tautol > 0)) return("'tautol' must be a positive number")
+  if (length(object@deltol) != 1L || (!is.na(object@deltol) && !(object@deltol > 0))) {
+    return("'deltol' must be a positive number (or NA)")
+  }
   if (length(object@maxlag) != 1L || is.na(object@maxlag) || object@maxlag < 1) {
     return("'maxlag' must be at least 1 (use Inf for no cap)")
   }
@@ -213,6 +233,12 @@ setValidity("sdvinecop", function(object) {
 #' @param tautol tolerance on the absolute Kendall's tau defining the
 #'   effective lag.
 #' @param maxlag cap on the effective lag (`Inf` for none).
+#' @param deltol `NULL` (the default: the effective lag follows `tautol`) or a
+#'   positive number: the tolerance on the information discarded by truncating
+#'   the process at the effective lag, per observation (see Details). When set,
+#'   it replaces `tautol` as the truncation rule. The tolerance is absolute; use
+#'   `tsfit(U, model, trunc = c)` to set `deltol = c / n` from the sample size
+#'   when fitting (recommended: `trunc = 0.1`).
 #'
 #' @return An object of class [sdvinecop-class].
 #' @references Bladt, M. and McNeil, A. J. (2022). Time series copula models using d-vines
@@ -241,7 +267,7 @@ setValidity("sdvinecop", function(object) {
 #' sdvinecop(armacop(ar = c(0.5, 0.2)), pairs = list(pc("t", aux = 6)))
 sdvinecop <- function(kpacf = NULL, pairs = list(), tail = "gauss",
                      tautol = 1e-4, maxlag = Inf, vt = NULL, vttype = c("linear", "v2p"), vtshape = NULL,
-                     vtfix = character(0), nl = "auto", nltau = 0.02, vtpar = NULL) {
+                     vtfix = character(0), nl = "auto", nltau = 0.02, vtpar = NULL, deltol = NULL) {
   if (!is.null(kpacf) && !is(kpacf, "gausscop")) {
     stop("'kpacf' must be a Gaussian copula process (an armacop or arfactcop object)")
   }
@@ -266,11 +292,16 @@ sdvinecop <- function(kpacf = NULL, pairs = list(), tail = "gauss",
     if (is.null(kpacf)) stop("a tied model needs 'kpacf'")
     tailspec <- as_pc(tail)
   }
+  if (is.null(deltol)) {
+    deltol <- NA_real_
+  } else if (!is.numeric(deltol) || length(deltol) != 1L || is.na(deltol) || !(deltol > 0)) {
+    stop("'deltol' must be NULL or a positive number")
+  }
   K0 <- length(pairs)
   K <- NA_integer_
   limit <- "none"
   if (!is.null(kpacf) && gc_is_specified(kpacf)) {
-    eff <- gc_effective_lag(kpacf, K0, tautol, maxlag)
+    eff <- gc_effective_lag(kpacf, K0, tautol, maxlag, as.numeric(deltol))
     K <- eff$K
     limit <- eff$limit
   } else if (is.null(kpacf)) {
@@ -332,7 +363,7 @@ sdvinecop <- function(kpacf = NULL, pairs = list(), tail = "gauss",
   }
   Lres <- dv_nl_L_value(kpacf, K, nl, nltau, vttype)
   new("sdvinecop", name = name, mode = mode, kpacf = kpacf, pairs = pairs, tail = tailspec,
-      tautol = as.numeric(tautol), maxlag = as.numeric(maxlag), K = as.integer(K),
+      tautol = as.numeric(tautol), deltol = as.numeric(deltol), maxlag = as.numeric(maxlag), K = as.integer(K),
       Klimit = limit, vt = vt, vtpar = vtpar_slot, vttype = vttype, vtshape = vtshape, vtfix = vtfix,
       nl = as.numeric(nl), nltau = as.numeric(nltau), L = Lres$L, Llimit = Lres$limit)
 }
@@ -437,6 +468,16 @@ dv_tail_label <- function(tail) {
 }
 
 # The line giving the number of nonlinear lags L and what determined it (v2p models only).
+# The deltol rule as shown: the tolerance and the information discarded at K.
+dv_deltol_text <- function(object) {
+  dK <- tryCatch({
+    L <- min(5000L, max(100L, 4L * object@K))
+    dv_delta_k(gc_pacf(object@kpacf, L))[object@K + 1L]
+  }, error = function(e) NA_real_)
+  paste0("deltol = ", format(object@deltol, digits = 3),
+         if (is.finite(dK)) paste0(", delta_K = ", format(dK, digits = 2)) else "")
+}
+
 dv_show_L <- function(object) {
   if (object@vttype != "v2p" || is.na(object@L)) return(invisible())
   basis <- switch(object@Llimit,
@@ -460,10 +501,11 @@ setMethod("show", "sdvinecop", function(object) {
   } else {
     basis <- switch(object@Klimit,
       ar = "pure AR order",
-      tol = sprintf("tautol = %g", object@tautol),
+      tol = if (is.na(object@deltol)) sprintf("tautol = %g", object@tautol) else dv_deltol_text(object),
       maxlag = sprintf("imposed maxlag = %g", object@maxlag),
       floor = "number of explicit pair copulas",
-      cap = "internal limit reached (kpacf still above tautol)",
+      cap = if (is.na(object@deltol)) "internal limit reached (kpacf still above tautol)"
+            else "internal limit reached (discarded information still above deltol)",
       none = "")
     cat("effective lag K = ", object@K, " (", basis, ")\n", sep = "")
     dv_show_L(object)

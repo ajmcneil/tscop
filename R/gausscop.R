@@ -31,7 +31,7 @@ setClassUnion("gausscopOrNULL", c("gausscop", "NULL"))
 #   gc_is_specified(G)        TRUE if all coefficients are specified
 #   gc_describe(G)            one-line description, e.g. "ARMA(1,1)"
 #   gc_pacf(G, K)             partial autocorrelations at lags 1..K
-#   gc_effective_lag(G, K0, tautol, maxlag)
+#   gc_effective_lag(G, K0, tautol, maxlag, deltol)
 #                             list(K, limit): effective lag of the kpacf
 #   gc_structure(G)           a list identifying the model structure (orders)
 #   gc_prefit(G, U, control)  Gaussian copula MLE of the structure/model G to
@@ -40,13 +40,13 @@ setClassUnion("gausscopOrNULL", c("gausscop", "NULL"))
 #                             coefficient vector v
 #   gc_free_ops(G)            closures for fitting on an unconstrained scale:
 #                             list(nfree, zbound, to_free(G2), pacf(z, K),
-#                             effective_lag(z, K0, tautol, maxlag), coef(z),
+#                             effective_lag(z, K0, tautol, maxlag, deltol), coef(z),
 #                             build(z))
 
 setGeneric("gc_is_specified", function(G) standardGeneric("gc_is_specified"))
 setGeneric("gc_describe", function(G) standardGeneric("gc_describe"))
 setGeneric("gc_pacf", function(G, K) standardGeneric("gc_pacf"))
-setGeneric("gc_effective_lag", function(G, K0, tautol, maxlag) standardGeneric("gc_effective_lag"))
+setGeneric("gc_effective_lag", function(G, K0, tautol, maxlag, deltol = NA_real_) standardGeneric("gc_effective_lag"))
 setGeneric("gc_structure", function(G) standardGeneric("gc_structure"))
 setGeneric("gc_prefit", function(G, U, control) standardGeneric("gc_prefit"))
 setGeneric("gc_from_coef", function(G, v) standardGeneric("gc_from_coef"))

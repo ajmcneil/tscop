@@ -22,17 +22,67 @@ dv_finish_lag <- function(K, limit, K0, maxlag) {
   list(K = as.integer(K), limit = limit)
 }
 
+# Information discarded by truncating at lag K = 0, 1, ..., L, from the partial
+# autocorrelations alpha_1..alpha_L (a vector of length L + 1, element K + 1):
+# delta_K = sum_{k > K} I_k with I_k = -log(1 - alpha_k^2) / 2, where the sum
+# beyond L is extrapolated as I_L * max(L, r / (1 - r)), r = I_L / I_(L-1)
+# capped at 0.999 (geometric decay for r below one; the 1/k^2 bound for
+# polynomial decay).
+dv_delta_k <- function(alpha) {
+  L <- length(alpha)
+  I <- -log1p(-pmin(alpha^2, 1 - 1e-16)) / 2
+  IL <- I[L]
+  R <- 0
+  if (is.finite(IL) && IL > 0) {
+    r <- if (L > 1L && I[L - 1L] > 0) min(IL / I[L - 1L], 0.999) else 0.999
+    R <- IL * max(L, r / (1 - r))
+  }
+  c(rev(cumsum(rev(I))), 0) + R
+}
+
 # Effective lag from a function pacf_fn(L) returning the partial
 # autocorrelations at lags 1..L: the last lag at which the Kendall partial
 # autocorrelation exceeds 'tautol' in absolute value. The PACF is computed in
 # doubling blocks of lags (50, 100, ...) and the search stops when the last
 # exceedance lies at least 'margin' lags inside the computed range; a hard cap
 # on the number of lags gives a warning if reached.
+#
+# With a tolerance 'deltol' on the information discarded by truncation (not NA)
+# the lag is instead the smallest K with delta_K < deltol, where
+# delta_K = -1/2 sum_{k > K} log(1 - alpha_k^2) (alpha_k the partial
+# autocorrelations; dv_delta_k). Beyond the computed block the sum is
+# extrapolated, so a block is accepted when K_delta < L / 2, and also when it
+# extends 'margin' lags beyond K_delta; otherwise the block is doubled.
 dv_effective_lag_blocks <- function(pacf_fn, K0 = 0L, tautol = 1e-4, maxlag = Inf,
-                                    margin = 10L, cap = 5000L) {
+                                    margin = 10L, cap = 5000L, deltol = NA_real_) {
   Lmax <- cap
   if (is.finite(maxlag)) Lmax <- min(cap, max(50L, as.integer(maxlag) + margin))
   L <- min(50L, Lmax)
+  if (!is.na(deltol)) {
+    repeat {
+      delta <- dv_delta_k(pacf_fn(L))
+      hit <- which(delta < deltol)
+      Kd <- if (length(hit)) hit[1L] - 1L else NA_integer_
+      if (!is.na(Kd) && Kd < L / 2 && L - Kd >= margin) {
+        K <- Kd
+        limit <- "tol"
+        break
+      }
+      if (L >= Lmax) {
+        K <- if (is.na(Kd)) L else Kd
+        limit <- "tol"
+        if (!is.finite(maxlag) || K < maxlag) {
+          warning(sprintf(
+            "the information discarded by truncation is still above 'deltol' at lag %d; truncating there (increase 'deltol' or set 'maxlag')",
+            L), call. = FALSE)
+          limit <- "cap"
+        }
+        break
+      }
+      L <- min(2L * L, Lmax)
+    }
+    return(dv_finish_lag(K, limit, K0, maxlag))
+  }
   repeat {
     tau <- (2 / pi) * asin(pacf_fn(L))
     ex <- which(abs(tau) > tautol)
@@ -67,10 +117,10 @@ dv_effective_lag_blocks <- function(pacf_fn, K0 = 0L, tautol = 1e-4, maxlag = In
 # Returns list(K, limit) with limit one of "ar", "tol", "maxlag", "cap",
 # "floor".
 dv_effective_lag <- function(ar, ma, K0 = 0L, tautol = 1e-4, maxlag = Inf,
-                             period = NA, cap = 5000L) {
+                             period = NA, cap = 5000L, deltol = NA_real_) {
   if (length(ma) == 0L) return(dv_finish_lag(length(ar), "ar", K0, maxlag))
   margin <- max(10L, 2L * (if (is.na(period)) 0L else as.integer(period)))
-  dv_effective_lag_blocks(function(L) arma_pacf(ar, ma, L), K0, tautol, maxlag, margin, cap)
+  dv_effective_lag_blocks(function(L) arma_pacf(ar, ma, L), K0, tautol, maxlag, margin, cap, deltol)
 }
 
 # ---- resolution of pair copula specifications --------------------------

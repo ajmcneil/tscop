@@ -268,14 +268,15 @@ vt_fit_all <- function(u, object, init, control) {
   base <- object@base
   lay <- L$lay
   tautol <- base@tautol
+  deltol <- base@deltol
   maxlag <- base@maxlag
   zb_idx <- seq_len(L$nb)
-  K_start <- dv_K_at(z0[zb_idx], lay, tautol, maxlag)$K
+  K_start <- dv_K_at(z0[zb_idx], lay, tautol, maxlag, deltol)$K
   if (vt_negll(z0, L, K_start, u) >= 1e10) stop("the starting values are infeasible for these data")
-  K_of <- function(z) dv_K_at(z[zb_idx], lay, tautol, maxlag)$K
+  K_of <- function(z) dv_K_at(z[zb_idx], lay, tautol, maxlag, deltol)$K
   ll_of <- function(z, K) -vt_negll(z, L, K, u)
   res <- dv_k_rule(fit_fixed, K_of, ll_of, K_start, z0)
-  limit <- dv_K_at(res$z[zb_idx], lay, tautol, maxlag)$limit
+  limit <- dv_K_at(res$z[zb_idx], lay, tautol, maxlag, deltol)$limit
   if (res$K != K_of(res$z)) limit <- "tol"
   c(res, list(L = L, stt = stt, limit = limit, loglik = ll_of(res$z, res$K)))
 }
@@ -303,7 +304,7 @@ vt_build_model <- function(object, z, L, K, limit) {
 #' @export
 setMethod("tsfit", signature(U = "ANY", object = "vtscop"),
   function(U, object, pseudo = TRUE, se = FALSE, B = 200, init = NULL,
-           control = list(), bootstart = "fitted", cores = 1L, ...) {
+           control = list(), bootstart = "fitted", cores = 1L, trunc = NULL, ...) {
     if (isTRUE(se)) se <- "bootstrap"
     if (!identical(se, FALSE) && !(is.character(se) && length(se) == 1L &&
                                    se %in% c("hessian", "bootstrap"))) {
@@ -315,6 +316,7 @@ setMethod("tsfit", signature(U = "ANY", object = "vtscop"),
     }
     u <- if (is(object@base, "sdvinecop")) check_complete_copula_data(U, min_n = 20L) else check_copula_data(U)
     n <- length(u)
+    if (is(object@base, "sdvinecop")) object@base <- dv_apply_trunc(object@base, trunc, n)
     fit <- vt_fit_all(u, object, init, control)
     L <- fit$L
     z <- fit$z

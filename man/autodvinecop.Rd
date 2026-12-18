@@ -19,6 +19,8 @@ autodvinecop(
   pseudo = TRUE,
   tautol = 1e-04,
   maxlag = Inf,
+  deltol = NULL,
+  trunc = NULL,
   control = list(),
   verbose = TRUE
 )
@@ -65,8 +67,14 @@ counts as a strike, so the search can stop earlier.}
 
 \item{pseudo}{\code{TRUE} if \code{U} are pseudo-observations; passed to \code{\link[=tsfit]{tsfit()}}.}
 
-\item{tautol, maxlag}{effective lag settings for new models (ignored if
-\code{start} is already a d-vine).}
+\item{tautol, maxlag, deltol}{effective lag settings for new models (ignored if
+\code{start} is already a d-vine). The search does not depend on them: it only
+forwards them to the models it builds, and the rule that skips lags with
+\eqn{|\tau_k| \le} \code{tautol} is unchanged. See \code{\link[=sdvinecop]{sdvinecop()}} for \code{deltol}.}
+
+\item{trunc}{\code{NULL} (default) or a positive number \code{c}: each model is fitted
+with the effective lag rule \code{deltol = c / n} (see \code{\link[=tsfit]{tsfit()}}; \code{c = 0.1} is
+recommended). It also applies when \code{start} is already a d-vine.}
 
 \item{control}{list of control parameters for \code{\link[stats:optim]{stats::optim()}}.}
 

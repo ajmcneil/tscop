@@ -239,9 +239,9 @@ setMethod("gc_pacf", "arfactcop", function(G, K) {
   afc_pacf(G@lambda, G@w, K)
 })
 
-setMethod("gc_effective_lag", "arfactcop", function(G, K0, tautol, maxlag) {
+setMethod("gc_effective_lag", "arfactcop", function(G, K0, tautol, maxlag, deltol = NA_real_) {
   if (G@m == 1L && !G@noise) return(dv_finish_lag(1L, "ar", K0, maxlag))
-  dv_effective_lag_blocks(function(L) afc_pacf(G@lambda, G@w, L), K0, tautol, maxlag)
+  dv_effective_lag_blocks(function(L) afc_pacf(G@lambda, G@w, L), K0, tautol, maxlag, deltol = deltol)
 })
 
 setMethod("gc_structure", "arfactcop", function(G) list(class = "arfactcop", m = G@m, noise = G@noise))
@@ -268,10 +268,10 @@ setMethod("gc_free_ops", "arfactcop", function(G) {
       p <- afc_free_to_par(z, m, noise)
       afc_pacf(p$lambda, p$w, K)
     },
-    effective_lag = function(z, K0, tautol, maxlag) {
+    effective_lag = function(z, K0, tautol, maxlag, deltol = NA_real_) {
       p <- afc_free_to_par(z, m, noise)
       if (m == 1L && !noise) return(dv_finish_lag(1L, "ar", K0, maxlag))
-      dv_effective_lag_blocks(function(L) afc_pacf(p$lambda, p$w, L), K0, tautol, maxlag)
+      dv_effective_lag_blocks(function(L) afc_pacf(p$lambda, p$w, L), K0, tautol, maxlag, deltol = deltol)
     },
     coef = function(z) {
       p <- afc_free_to_par(z, m, noise)

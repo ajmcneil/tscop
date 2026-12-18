@@ -11,9 +11,9 @@ setMethod("gc_pacf", "armacop", function(G, K) {
   arma_pacf(e$ar, e$ma, K)
 })
 
-setMethod("gc_effective_lag", "armacop", function(G, K0, tautol, maxlag) {
+setMethod("gc_effective_lag", "armacop", function(G, K0, tautol, maxlag, deltol = NA_real_) {
   e <- arma_coef_expanded(G)
-  dv_effective_lag(e$ar, e$ma, K0, tautol, maxlag, G@period)
+  dv_effective_lag(e$ar, e$ma, K0, tautol, maxlag, G@period, deltol = deltol)
 })
 
 setMethod("gc_structure", "armacop", function(G) list(class = "armacop", order = G@order, period = G@period))
@@ -36,9 +36,9 @@ setMethod("gc_free_ops", "armacop", function(G) {
       e <- free_to_expanded(z, ord, period)
       arma_pacf(e$ar, e$ma, K)
     },
-    effective_lag = function(z, K0, tautol, maxlag) {
+    effective_lag = function(z, K0, tautol, maxlag, deltol = NA_real_) {
       e <- free_to_expanded(z, ord, period)
-      dv_effective_lag(e$ar, e$ma, K0, tautol, maxlag, period)
+      dv_effective_lag(e$ar, e$ma, K0, tautol, maxlag, period, deltol = deltol)
     },
     coef = function(z) free_to_coef(z, ord),
     build = function(z) {
