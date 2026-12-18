@@ -15,7 +15,7 @@ autodvinecop(
   nstrike = 3,
   screen = TRUE,
   ntop = 2,
-  accepttol = 0,
+  accepttol = 4,
   pseudo = TRUE,
   tautol = 1e-04,
   maxlag = Inf,
@@ -46,17 +46,22 @@ slower to evaluate).}
 counts the ARMA coefficients and every auxiliary parameter.}
 
 \item{ICtol, nstrike}{stop after \code{nstrike} consecutive lags whose
-improvement in the criterion is less than \code{ICtol}.}
+improvement in the criterion is less than \code{ICtol}. A non-Gaussian copula hidden behind three or more Gaussian
+lags is not found with \code{nstrike = 3} (the default); \code{nstrike = 5} (or \code{Inf}) finds such copulas, at the cost of
+about one more fit per search on average.}
 
 \item{screen}{logical: screen candidates at fixed parameters before refitting.}
 
 \item{ntop}{number of screened candidates refitted jointly.}
 
-\item{accepttol}{the smallest improvement in the criterion for which a
-substitution is accepted (default 0: any improvement, as in the original
-\code{auto_dvine}). With many candidate families some chance improvements are
-to be expected on Gaussian data; a positive value such as \code{ICtol} guards
-against them.}
+\item{accepttol}{the bar on the deviance gain \eqn{2(\log L_{\mathrm{new}} - \log L_{\mathrm{old}})} that a
+substitution must exceed, for every family; the criterion must also fall (default 4). \code{accepttol = 0} gives the plain
+criterion, as in the original \code{auto_dvine} and in earlier versions of the package. With many candidate families chance
+improvements are to be expected on Gaussian data: in simulations with the true ARMA order, 11 to 29\% of the
+Gaussian lags were replaced by chance with \code{accepttol = 0} and about 2\% with 4, the value being calibrated by
+simulation. The aim is parsimony; it is not a proven improvement in prediction. \code{log(n)} is
+recommended for long series (a BIC-style charge per lag). With a positive \code{accepttol} an improvement below it
+counts as a strike, so the search can stop earlier.}
 
 \item{pseudo}{\code{TRUE} if \code{U} are pseudo-observations; passed to \code{\link[=tsfit]{tsfit()}}.}
 
@@ -89,8 +94,12 @@ by a single log-likelihood evaluation at the current ARMA coefficients (for
 parameter); only the best \code{ntop} candidates are refitted jointly with
 \code{\link[=tsfit]{tsfit()}}. With \code{screen = FALSE} every candidate is refitted. If the sign of
 Kendall's tau at the lag changes in a refit, the rotations for the new sign
-are also tried. A substitution is accepted if it lowers the criterion by more than
-\code{accepttol}; the lag stays Gaussian otherwise. Lags at which Kendall's tau
+are also tried. A substitution is accepted if the criterion falls and the deviance gain
+\eqn{2(\log L_{\mathrm{new}} - \log L_{\mathrm{old}})} exceeds \code{accepttol}, the same bar for every family; the
+lag stays Gaussian otherwise. The criterion condition is what makes \code{accepttol = 0} mean the plain criterion
+and stops a two-parameter family (\code{aux}) from winning on a gain smaller than its own parameter charge. For
+one-parameter families it is implied by the bar, and under BIC it is the binding condition for \code{"t"} and
+\code{"bb1"} once \code{log(n)} exceeds \code{accepttol}. Lags at which Kendall's tau
 is below the effective-lag tolerance \code{tautol} are skipped (every family is
 then the independence copula). The search stops after \code{nstrike} consecutive
 lags whose improvement is below \code{ICtol}, or when lag \code{nreplace} has been

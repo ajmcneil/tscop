@@ -104,6 +104,13 @@ dv_auto_start <- function(U, start, tautol, maxlag, pseudo, control) {
   stop("'start' must be an armacop (or arfactcop) model or fit, or a sdvinecop or sdvinecopfit object")
 }
 
+# Acceptance of a substitution: the criterion must fall (a) and the deviance gain 2 * (logL_new - logL_old) must
+# exceed the flat bar `accepttol` (b), whatever the family. For one-parameter families (a) is implied by (b); for t
+# and BB1 (a) is the floor that stops a gain below the parameter's own charge from winning.
+dv_accept <- function(ic_new, ic0, ll_new, ll0, accepttol) {
+  isTRUE(ic_new < ic0) && isTRUE(2 * (ll_new - ll0) > accepttol)
+}
+
 #' Automatic selection of non-Gaussian pair copulas
 #'
 #' Starting from a Gaussian ARMA copula (or an existing d-vine fit),
@@ -122,8 +129,12 @@ dv_auto_start <- function(U, start, tautol, maxlag, pseudo, control) {
 #' parameter); only the best `ntop` candidates are refitted jointly with
 #' [tsfit()]. With `screen = FALSE` every candidate is refitted. If the sign of
 #' Kendall's tau at the lag changes in a refit, the rotations for the new sign
-#' are also tried. A substitution is accepted if it lowers the criterion by more than
-#' `accepttol`; the lag stays Gaussian otherwise. Lags at which Kendall's tau
+#' are also tried. A substitution is accepted if the criterion falls and the deviance gain
+#' \eqn{2(\log L_{\mathrm{new}} - \log L_{\mathrm{old}})} exceeds `accepttol`, the same bar for every family; the
+#' lag stays Gaussian otherwise. The criterion condition is what makes `accepttol = 0` mean the plain criterion
+#' and stops a two-parameter family (`aux`) from winning on a gain smaller than its own parameter charge. For
+#' one-parameter families it is implied by the bar, and under BIC it is the binding condition for `"t"` and
+#' `"bb1"` once `log(n)` exceeds `accepttol`. Lags at which Kendall's tau
 #' is below the effective-lag tolerance `tautol` are skipped (every family is
 #' then the independence copula). The search stops after `nstrike` consecutive
 #' lags whose improvement is below `ICtol`, or when lag `nreplace` has been
@@ -146,14 +157,19 @@ dv_auto_start <- function(U, start, tautol, maxlag, pseudo, control) {
 #' @param criterion `"AIC"`, `"BIC"` or `"AICc"`; the number of parameters
 #'   counts the ARMA coefficients and every auxiliary parameter.
 #' @param ICtol,nstrike stop after `nstrike` consecutive lags whose
-#'   improvement in the criterion is less than `ICtol`.
+#'   improvement in the criterion is less than `ICtol`. A non-Gaussian copula hidden behind three or more Gaussian
+#'   lags is not found with `nstrike = 3` (the default); `nstrike = 5` (or `Inf`) finds such copulas, at the cost of
+#'   about one more fit per search on average.
 #' @param screen logical: screen candidates at fixed parameters before refitting.
 #' @param ntop number of screened candidates refitted jointly.
-#' @param accepttol the smallest improvement in the criterion for which a
-#'   substitution is accepted (default 0: any improvement, as in the original
-#'   `auto_dvine`). With many candidate families some chance improvements are
-#'   to be expected on Gaussian data; a positive value such as `ICtol` guards
-#'   against them.
+#' @param accepttol the bar on the deviance gain \eqn{2(\log L_{\mathrm{new}} - \log L_{\mathrm{old}})} that a
+#'   substitution must exceed, for every family; the criterion must also fall (default 4). `accepttol = 0` gives the plain
+#'   criterion, as in the original `auto_dvine` and in earlier versions of the package. With many candidate families chance
+#'   improvements are to be expected on Gaussian data: in simulations with the true ARMA order, 11 to 29% of the
+#'   Gaussian lags were replaced by chance with `accepttol = 0` and about 2% with 4, the value being calibrated by
+#'   simulation. The aim is parsimony; it is not a proven improvement in prediction. `log(n)` is
+#'   recommended for long series (a BIC-style charge per lag). With a positive `accepttol` an improvement below it
+#'   counts as a strike, so the search can stop earlier.
 #' @param pseudo `TRUE` if `U` are pseudo-observations; passed to [tsfit()].
 #' @param tautol,maxlag effective lag settings for new models (ignored if
 #'   `start` is already a d-vine).
@@ -183,7 +199,7 @@ dv_auto_start <- function(U, start, tautol, maxlag, pseudo, control) {
 #' }
 autodvinecop <- function(U, start, nreplace = 10, choices = .auto_choices, aux = NULL,
                          criterion = "AIC", ICtol = 0.5, nstrike = 3, screen = TRUE,
-                         ntop = 2, accepttol = 0, pseudo = TRUE, tautol = 1e-4, maxlag = Inf,
+                         ntop = 2, accepttol = 4, pseudo = TRUE, tautol = 1e-4, maxlag = Inf,
                          control = list(), verbose = TRUE) {
   criterion <- match.arg(criterion, c("AIC", "BIC", "AICc"))
   choices <- tolower(choices)
@@ -295,7 +311,7 @@ autodvinecop <- function(U, start, nreplace = 10, choices = .auto_choices, aux =
     if (any(ok)) {
       ics <- vapply(fits[ok], dv_fit_ic, numeric(1), criterion = criterion)
       j <- which.min(ics)
-      if (ics[j] < ic0 - accepttol) {
+      if (dv_accept(ics[j], ic0, fits[ok][[j]]@loglik, best@loglik, accepttol)) {
         best <- fits[ok][[j]]
         ic_new <- ics[j]
         accepted <- TRUE

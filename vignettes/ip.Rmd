@@ -43,27 +43,33 @@ abline(v = dates[c(ntr, nte)], lty = 3)
 par(op)
 ```
 
-The growth rate is serially correlated and has heavy tails and a skew towards large falls in recessions. We first choose the order of the ARMA model. The AIC and the BIC are computed for Gaussian ARMA models fitted to the estimation sample.
+The growth rate is serially correlated and has heavy tails and a skew towards large falls in recessions. We first choose the order of the ARMA model. The copula process lives on the scale of the probability integral transforms, so we work with the rank-based pseudo-observations $U_t = R_t / (n + 1)$ of the estimation sample, the margin being estimated by the empirical distribution function.
 
-```{r order}
-orders <- expand.grid(p = 0:3, q = 0:3)
-fits <- lapply(seq_len(nrow(orders)), function(i)
-  arima(xtr, order = c(orders$p[i], 0, orders$q[i])))
-orders$AIC <- sapply(fits, AIC)
-orders$BIC <- sapply(fits, BIC)
-rbind(AIC = orders[which.min(orders$AIC), ],
-      BIC = orders[which.min(orders$BIC), ])
+```{r pseudo}
+n <- length(xtr)
+u <- rank(xtr) / (n + 1)
 ```
 
-The AIC prefers a larger model but the value for ARMA(1,1) is only about one unit higher, and the BIC selects ARMA(1,1), which we use.
+Before ranking orders, we look at what the default method rests on. Without a model, `ktauhat(u)` estimates the Kendall partial autocorrelation function (kpacf) from the pseudo-observations without assuming any pair copula. Its `plot` shows the estimate with approximate pointwise limits for independent pairs (they are not a test of the order) and the autocorrelations of the Gaussian twin process on Kendall's scale (the *kacf*), which show how much serial dependence there is on the scale of the ordinary ACF.
+
+```{r kpacf-free, fig.width = 7, fig.height = 3.6, fig.cap = "Model-free Kendall partial autocorrelations of the pseudo-observations (left) and Kendall autocorrelations of the Gaussian twin (right)."}
+plot(ktauhat(u, lagmax = 24))
+```
+
+The estimated kpacf is clearly positive at lags 1 to 3 (0.22, 0.12 and 0.10) and small beyond, mostly within the limits. The function `armaorder` then ranks ARMA orders for copula data by one of two methods. The function `armaorder` ranks ARMA orders for copula data by one of two methods.
+
+```{r order}
+armaorder(u)
+armaorder(u, method = "gaussian")
+```
+
+The default `method = "kpacf"` does not assume a Gaussian copula. It estimates the Kendall partial autocorrelations from the data without assuming any pair copula, as `ktauhat(u)` does (plotted above), and ranks the orders $(p, q)$ by the distance between this estimate and the kpacf of the ARMA model, on the scale $\sin(\pi\tau/2)$ of the partial autocorrelations of the Gaussian twin process, plus the penalty $(p + q)\log n$. This is important if the pair copulas at the first lags are not Gaussian, since a Gaussian likelihood can then favour a larger model than necessary. The second method, `method = "gaussian"`, is the BIC of Gaussian ARMA copulas fitted by maximum likelihood to the pseudo-observations; it also allows seasonal orders (below). The criteria are comparable within a method, not between methods. Both methods choose ARMA(1,1), which we use. The margin does not matter: the ranks are unchanged by any increasing transformation of the growth rates.
 
 ## Gaussian ARMA copula models
 
-The model object `armacop(order = c(1, 1))` is a Gaussian ARMA copula process, which in the *semiparametric* approach is fitted to the rank-based pseudo-observations $U_t = R_t / (n + 1)$ of the estimation sample, the margin being estimated by the empirical distribution function.
+The model object `armacop(order = c(1, 1))` is a Gaussian ARMA copula process, which in the *semiparametric* approach is fitted to the pseudo-observations `u` of the estimation sample.
 
 ```{r sp-arma}
-n <- length(xtr)
-u <- rank(xtr) / (n + 1)
 sp_arma <- tsfit(u, armacop(order = c(1, 1)))
 sp_arma
 ```
@@ -95,7 +101,7 @@ The last row is the exact ARMA copula, which corresponds to an infinite effectiv
 
 ## Replacing Gaussian pair copulas: `autodvinecop`
 
-The function `autodvinecop` starts from a fitted model and works through the lags one by one. At each lag it considers the families `choices`, each in the rotation that suits the sign of the Kendall's tau at that lag, together with the Student t copula (through the argument `aux`); it keeps the candidate with the lowest AIC and refits the model. It stops when the improvement in AIC has been below `ICtol` on `nstrike` consecutive lags, or after `nreplace` lags.
+The function `autodvinecop` starts from a fitted model and works through the lags one by one. At each lag it considers the families `choices`, each in the rotation that suits the sign of the Kendall's tau at that lag, together with the Student t copula (through the argument `aux`); it keeps the candidate with the lowest AIC and refits the model. It stops when the improvement in AIC has been below `ICtol` on `nstrike` consecutive lags, or after `nreplace` lags. A substitution by a family without an extra parameter is accepted only if it improves the AIC by more than `accepttol` (default 4), which guards against copulas chosen by chance on Gaussian lags; the Student t copula, which pays for its extra parameter through the AIC, is exempt from this threshold. Setting `accepttol = 0` accepts any improvement.
 
 ```{r sp-auto}
 choices <- c("gumbel", "clayton", "frank", "joe")
@@ -114,7 +120,7 @@ c(AIC_gauss = AIC(sp_arma), AIC_nongauss = AIC(sp_ng),
 sp_ng
 ```
 
-The first pair copula is a Student t copula, which gives tail dependence between successive growth rates, followed by a Frank copula and then Gumbel and Clayton copulas rotated by 180 degrees, which have upper tail dependence. The `plot` method draws the pair copulas of the first lags as contour plots of the density of the partial copula of $(U_t, U_{t+k})$ given the observations in between, with the data pairs conditioned through the h-functions of the earlier lags.
+The first pair copula is a Student t copula, which gives tail dependence between successive growth rates, followed by a Frank copula; the pair copulas at lags 3 and 4 are Gaussian. The `plot` method draws the pair copulas of the first lags as contour plots of the density of the partial copula of $(U_t, U_{t+k})$ given the observations in between, with the data pairs conditioned through the h-functions of the earlier lags.
 
 ```{r pairs, fig.width = 6.5, fig.height = 6.5, fig.cap = "Pair copulas at lags 1 to 4 of the non-Gaussian semiparametric model, with the data."}
 plot(sp_ng, data = TRUE, fill = FALSE)
@@ -122,12 +128,12 @@ plot(sp_ng, data = TRUE, fill = FALSE)
 
 The kpacf of the ARMA model is the sequence of Kendall's taus of the pair copulas. The function `ktauhat` compares it with an estimate from the data, obtained by the same conditioning on the intermediate observations.
 
-```{r kpacf, fig.width = 6.5, fig.height = 4, fig.cap = "Kendall partial autocorrelations: the model (line) and the data (points)."}
+```{r kpacf, fig.width = 7, fig.height = 3.6, fig.cap = "Kendall partial autocorrelations (left) and Kendall autocorrelations of the Gaussian twin (right): the data (spikes) and the non-Gaussian model (points)."}
 kh <- ktauhat(sp_ng, lagmax = 24)
-plot(kh$lag, kh$tau_data, xlab = "lag", ylab = "tau",
-     ylim = range(c(kh$tau_data, kh$tau_model)))
-lines(kh$lag, kh$tau_model, col = 2, lwd = 2)
+plot(kh)
 ```
+
+The `plot` method of the result shows the empirical kpacf as spikes and the model's as points; the right-hand panel converts both into autocorrelations of the Gaussian twin process on Kendall's scale (the *kacf*), which show how much serial dependence there is on the scale of the ordinary ACF and whether the model reproduces it.
 
 ## The fully parametric approach
 
@@ -165,7 +171,7 @@ round(rbind("semiparametric, Gaussian" = ic(sp_arma),
             "parametric, non-Gaussian" = ic(par_ng)), 1)
 ```
 
-The same copulas are selected at lags 1, 2, 4 and 5; at lag 3 the semiparametric approach chooses a Gumbel copula (rotated by 180 degrees) with a small improvement in AIC, while the parametric approach keeps the Gaussian copula. The lags beyond the last explicit copula stay Gaussian.
+The same copulas are selected in both approaches: a Student t copula at lag 1 and a Frank copula at lag 2. At lags 3 and later the search finds no improvement of more than `accepttol` and the pair copulas stay Gaussian. (With `accepttol = 0` further copulas with improvements below 1 AIC point are accepted at the later lags, which are probably chance improvements.)
 
 ## Forecasting
 
@@ -237,7 +243,7 @@ sc_rolled <- with(rolled, tsscore(Gaussian, SP_Gaussian, SP_nonGaussian,
 tstable(list(fixed = sc, update = sc_rolled), scale = 1000)
 ```
 
-The non-Gaussian copulas improve the forecasts: by about 3.7% in AQS against the Gaussian ARMA model for the semiparametric version, and by 2 to 3% for the parametric version, while the Gaussian copulas with a heavier-tailed margin give much smaller gains, which are not significant.
+The non-Gaussian copulas improve the forecasts: by about 2.9% in AQS against the Gaussian ARMA model for the semiparametric version, and by about 2.7% for the parametric version, while the Gaussian copulas with a heavier-tailed margin give much smaller gains, which are not significant.
 
 The negative log predictive density, which is also in the `tsscore` output, needs more care. The forecasts include the density of the margin, and the semiparametric forecasts use a kernel density estimate of the empirical margin, so the log scores of models with different margins are not comparable. For models with the same margin, which differ only in their copula, the comparison is direct: we compare the Gaussian and the non-Gaussian copula models for each margin. The element `diff` of the Diebold-Mariano table is then the average gain in log predictive density per month of the second model over the first.
 
@@ -248,7 +254,7 @@ tstable(sc_sp, loss = "neglogscore")
 tstable(sc_p, loss = "neglogscore")
 ```
 
-The change is the difference in the negative log predictive density per month, so negative values favour the non-Gaussian copula. It improves the average log predictive density by about 0.05 per month in both approaches, which is highly significant. The `plot` method of the `tsscore` object shows where in the distribution the forecasts differ: the quantile score at each level, relative to the first forecast.
+The change is the difference in the negative log predictive density per month, so negative values favour the non-Gaussian copula. It improves the average log predictive density by about 0.04 to 0.05 per month in both approaches, which is highly significant. The `plot` method of the `tsscore` object shows where in the distribution the forecasts differ: the quantile score at each level, relative to the first forecast.
 
 ```{r profile, fig.width = 6.5, fig.height = 4, fig.cap = "Average quantile score by level relative to the Gaussian ARMA benchmark (parameters fixed); negative values favour the model."}
 plot(sc, relative = TRUE,
@@ -257,7 +263,14 @@ plot(sc, relative = TRUE,
 
 ## A seasonal extension
 
-The series is seasonally adjusted, but we can ask whether a seasonal ARMA model with period 12 fits the dependence better. `armacop` takes the orders of the seasonal AR and MA parts in the argument `seasonal` and the period in `period`. We add seasonal terms to the ARMA(1,1) model of the ranks and compare the Gaussian fits.
+The series is seasonally adjusted, but we can ask whether a seasonal ARMA model with period 12 fits the dependence better. `armacop` takes the orders of the seasonal AR and MA parts in the argument `seasonal` and the period in `period`. The kpacf method of `armaorder` is for non-seasonal orders only, because the seasonal parameters are poorly identified from the model-free estimate; seasonal orders need `method = "gaussian"`, with the period. We first let `armaorder` rank the Gaussian ARMA(1,1) models with and without seasonal terms, and then compare the fits in the same way for the AIC and the BIC.
+
+```{r seasonal-order}
+armaorder(u, method = "gaussian", pmax = 1, qmax = 1, Pmax = 1, Qmax = 1,
+          period = 12)
+```
+
+The BIC of the model with both seasonal terms is lower than that of the non-seasonal model. We add seasonal terms to the ARMA(1,1) model of the ranks and compare the Gaussian fits.
 
 ```{r seasonal-grid}
 seas <- expand.grid(P = 0:1, Q = 0:1)
@@ -291,7 +304,7 @@ round(rbind("ARMA(1,1), Gaussian" = ic(sp_arma),
             "seasonal, non-Gaussian" = ic(sar_ng)), 1)
 ```
 
-Similar copulas are selected at the first lags (a Student t copula, then Frank and Gumbel copulas), and the non-Gaussian copulas bring a similar gain in AIC, about 33 points, as for the non-seasonal model. The forecasts for the same 240 months show whether the seasonal terms help.
+The same copulas are selected as for the non-seasonal model (a Student t copula at lag 1 and a Frank copula at lag 2), and they bring a similar gain in AIC, about 32 points. The forecasts for the same 240 months show whether the seasonal terms help.
 
 ```{r seasonal-forecast}
 seasonal_models <- list(
@@ -312,7 +325,7 @@ sc_s_rolled <- with(rolled_s, tsscore(Gaussian, SP_nonGaussian,
 tstable(list(fixed = sc_s, update = sc_s_rolled), scale = 1000)
 ```
 
-The seasonal terms add little to the forecasts with fixed parameters (the non-Gaussian model is 3.6% better than the benchmark with them, 3.7% without) and slightly improve them when the models are re-estimated (4.7% against 3.7%). The non-Gaussian copulas are what matters.
+The seasonal terms add little to the forecasts with fixed parameters (the non-Gaussian model is 2.9% better than the benchmark both with and without them) and improve them when the models are re-estimated (3.8% against 2.8%). The non-Gaussian copulas are what matters.
 
 ## The pandemic
 
@@ -329,7 +342,7 @@ sc_all <- with(fixed_all, tsscore(Gaussian, SP_Gaussian, SP_nonGaussian,
 tstable(sc_all, scale = 1000)
 ```
 
-(The log predictive densities of the semiparametric models are infinite in April 2020, because the kernel density estimate of the margin is zero far outside the range of the estimation data, so the tests of the log score in the `tsscore` output are `NA` here.) The semiparametric non-Gaussian model keeps its advantage, but the advantage of the parametric non-Gaussian model is largely gone: it is only 0.7% better than the benchmark, against 1.6% for the Gaussian copula with the same margin. The forecasts around the collapse show one reason. The Student t copula has positive tail dependence at lag 1, calibrated on the earlier data, so after an extreme fall the predictive distribution of the next month is shifted far into the lower tail (the red lines), while the growth in the months that followed was positive. With the empirical margin the predictive quantiles cannot leave the range of the estimation data, which limits the damage, while the parametric margin has no such bound:
+(The log predictive densities of the semiparametric models are infinite in April 2020, because the kernel density estimate of the margin is zero far outside the range of the estimation data, so the tests of the log score in the `tsscore` output are `NA` here.) The semiparametric non-Gaussian model keeps its advantage, but the advantage of the parametric non-Gaussian model is largely gone: it is only 1.3% better than the benchmark, against 1.5% for the Gaussian copula with the same margin. The forecasts around the collapse show one reason. The Student t copula has positive tail dependence at lag 1, calibrated on the earlier data, so after an extreme fall the predictive distribution of the next month is shifted far into the lower tail (the red lines), while the growth in the months that followed was positive. With the empirical margin the predictive quantiles cannot leave the range of the estimation data, which limits the damage, while the parametric margin has no such bound:
 
 ```{r pandemic-range}
 sapply(fixed_all[c("SP_nonGaussian", "P_nonGaussian")],
@@ -364,8 +377,8 @@ A copula with tail dependence describes what has happened in the estimation samp
 
 ## Summary
 
-* The monthly growth of US industrial production has serial dependence that is not Gaussian. Replacing the first pair copulas of an ARMA(1,1) D-vine by a Student t, a Frank and rotated Gumbel and Clayton copulas improves the AIC by about 30 points, whether the margin is empirical or parametric.
-* The improvement carries over to forecasts for 2000 to 2019: the log predictive density improves significantly, and the quantile forecasts are 2 to 4% better than those of a Gaussian ARMA model.
+* The monthly growth of US industrial production has serial dependence that is not Gaussian. Replacing the first pair copulas of an ARMA(1,1) D-vine by a Student t and a Frank copula improves the AIC by about 31 points, whether the margin is empirical or parametric.
+* The improvement carries over to forecasts for 2000 to 2019: the log predictive density improves significantly, and the quantile forecasts are about 3% better than those of a Gaussian ARMA model.
 * A seasonal ARMA(1,1)(1,1) model with period 12 improves the AIC of both the Gaussian and the non-Gaussian copula models, but adds little to the forecasts.
 * The pandemic is a stress test for the parametric non-Gaussian model, whose advantage over the Gaussian copula disappears, while the semiparametric model, whose margin is bounded by the data, keeps its advantage.
 * `sdvinecop` with a Gaussian tail represents the process, `autodvinecop` chooses the pair copulas, `plot` and `ktauhat` show the dependence structure, and `tsroll` and `tsscore` evaluate the forecasts.

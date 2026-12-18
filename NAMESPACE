@@ -2,13 +2,16 @@
 
 S3method(AICc,default)
 S3method(as.data.frame,tsscore)
+S3method(plot,ktauhat)
 S3method(plot,tsscore)
+S3method(print,armaorder)
 S3method(print,tsscore)
 S3method(print,tstable)
 export(AICc)
 export(arfact2arma)
 export(arfactcop)
 export(armacop)
+export(armaorder)
 export(autodvinecop)
 export(automarg)
 export(emarg)
@@ -69,6 +72,7 @@ importFrom(grDevices,
 )
 importFrom(parallel,mclapply)
 importFrom(rvinecopulib,
+  bicop,
   bicop_dist,
   dbicop,
   hbicop,

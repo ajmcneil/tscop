@@ -152,3 +152,79 @@ test_that("autodvinecop validates its input", {
   u2[4] <- NA
   expect_error(autodvinecop(u2, a), "complete")
 })
+
+test_that("the default accepttol of 4 rejects chance improvements on Gaussian data (amendment test 1)", {
+  set.seed(22)
+  u <- tssim(armacop(ar = c(0.5, 0.2)), 800)
+  expect_equal(formals(autodvinecop)$accepttol, 4)
+  a <- autodvinecop(u, armacop(order = c(2, 0)), nreplace = 6, pseudo = FALSE, verbose = FALSE)
+  expect_false(any(a@path$accepted))
+  acc <- a@path[a@path$accepted, ]
+  expect_true(all(acc$improvement > 4))
+  # with accepttol = 0 the same data give a chance substitution of 0.42 AIC points
+  z <- autodvinecop(u, armacop(order = c(2, 0)), nreplace = 6, accepttol = 0, pseudo = FALSE, verbose = FALSE)
+  expect_equal(z@path$choice, c("gauss", "frank", "gauss"))
+  expect_equal(z@path$improvement[2], 0.4219, tolerance = 1e-3)
+})
+
+test_that("accepttol = 0 reproduces the selections of the earlier default (amendment test 2)", {
+  set.seed(21)
+  truth <- sdvinecop(armacop(ar = c(0.6, -0.25)), pairs = list(pc("gumbel"), pc("clayton", pos = 180, neg = 270)))
+  u <- tssim(truth, 800)
+  a <- autodvinecop(u, armacop(order = c(2, 0)), nreplace = 4, accepttol = 0, pseudo = FALSE, verbose = FALSE)
+  # values of the release before the change (accepttol = 0 was the default)
+  expect_equal(a@path$choice, c("gumbel0", "clayton270", "gauss", "gauss"))
+  expect_equal(a@path$criterion, c(-291.4781, -319.2061, -319.2061, -319.2061), tolerance = 1e-6)
+  expect_equal(a@path$improvement[1:2], c(29.32183, 27.72795), tolerance = 1e-5)
+  # strong copulas are also found by the default
+  b <- autodvinecop(u, armacop(order = c(2, 0)), nreplace = 4, pseudo = FALSE, verbose = FALSE)
+  expect_equal(b@path, a@path)
+})
+
+test_that("strong copulas at lags 1 and 5 only: nstrike = 5 finds both, the default stops at lag 4 (amendment test 5)", {
+  set.seed(23)
+  tr <- sdvinecop(armacop(ar = c(0.3, 0.05, 0.05, 0.05, 0.4)),
+                  pairs = list(pc("clayton"), pc("gauss"), pc("gauss"), pc("gauss"), pc("gumbel")))
+  u <- tssim(tr, 1000)
+  d <- autodvinecop(u, armacop(order = c(5, 0)), nreplace = 8, pseudo = FALSE, verbose = FALSE)
+  expect_equal(max(d@path$lag), 4L)
+  expect_equal(d@path$accepted, c(TRUE, FALSE, FALSE, FALSE))
+  s <- autodvinecop(u, armacop(order = c(5, 0)), nreplace = 8, nstrike = 5, pseudo = FALSE, verbose = FALSE)
+  expect_equal(s@path$choice[c(1, 5)], c("clayton0", "gumbel0"))
+  expect_equal(sum(s@path$accepted), 2L)
+})
+
+test_that("dv_accept: the criterion must fall and the deviance gain must exceed the flat bar", {
+  # one-parameter family, deviance gain 3 (no parameter charge: the criterion falls by 3)
+  expect_false(dv_accept(ic_new = 97, ic0 = 100, ll_new = 51.5, ll0 = 50, accepttol = 4))
+  expect_true(dv_accept(97, 100, 51.5, 50, accepttol = 0))
+  expect_true(dv_accept(97, 100, 51.5, 50, accepttol = 2))
+  # deviance gain 5 passes the bar
+  expect_true(dv_accept(95, 100, 52.5, 50, accepttol = 4))
+  # two-parameter family under AIC: criterion falls by 1, deviance gain 3 (charge 2): the first version of the
+  # rule (ic < ic0 - accepttol + accepttol) accepted it; the flat bar rejects it at 4 and accepts at 2
+  expect_true(99 < 100 - 4 + 4)
+  expect_false(dv_accept(99, 100, 51.5, 50, accepttol = 4))
+  expect_true(dv_accept(99, 100, 51.5, 50, accepttol = 2))
+  # two-parameter family under BIC, n = 1000: deviance gain 5 is above 4 but below log(n) = 6.9, so the
+  # criterion rises (by 1.9) and the substitution is rejected whatever the bar
+  ic_new <- 100 - 5 + log(1000)
+  expect_gt(ic_new, 100)
+  expect_false(dv_accept(ic_new, 100, 52.5, 50, accepttol = 4))
+  expect_false(dv_accept(ic_new, 100, 52.5, 50, accepttol = 0))
+  # a gain that does not lower the criterion is never accepted, and non-finite inputs are rejected
+  expect_false(dv_accept(100, 100, 55, 50, accepttol = 0))
+  expect_false(dv_accept(NA_real_, 100, 52, 50, accepttol = 0))
+})
+
+test_that("accepttol = 0 is the plain criterion, as before the amendment (dv_accept equals ic_new < ic0)", {
+  set.seed(31)
+  for (i in 1:200) {
+    ic0 <- rnorm(1, 100, 5)
+    ll0 <- rnorm(1, 50, 5)
+    k <- sample(0:2, 1)
+    ll_new <- ll0 + abs(rnorm(1, 0, 3))   # a fit that nests the incumbent never has a lower likelihood
+    ic_new <- ic0 - 2 * (ll_new - ll0) + 2 * k
+    expect_identical(dv_accept(ic_new, ic0, ll_new, ll0, 0), ic_new < ic0 && ll_new > ll0)
+  }
+})

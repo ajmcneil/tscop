@@ -91,6 +91,8 @@ Collate:
     'tsforecast.R'
     'tsscore.R'
     'ktauhat.R'
+    'kpacf-np.R'
+    'armaorder.R'
     'tscop-package.R'
     'RcppExports.R'
     'plot-pairs.R'

@@ -23,7 +23,7 @@
 #' pointwise `level` interval of the simulated values is returned in `lo` and `hi`: if the
 #' data's values fall inside, they are what the model typically produces.
 #'
-#' @param object a [armacop-class], [arfactcop-class], [sdvinecop-class],
+#' @param object copula data alone (a numeric vector; see the method below), or a [armacop-class], [arfactcop-class], [sdvinecop-class],
 #'   [vtscop-class] or [tsmod-class] model with known coefficients, or a fitted
 #'   model object.
 #' @param data the data: copula data in (0, 1) without missing values, or for a
@@ -41,9 +41,11 @@
 #'   result does not depend on it: each replicate has its own seed, drawn from the random numbers of the caller.
 #' @param ... further arguments passed to methods.
 #'
-#' @return A data frame with the columns `lag`, `tau_data` (the empirical
+#' @return A data frame of class `c("ktauhat", "data.frame")` with the columns `lag`, `tau_data` (the empirical
 #'   Kendall partial autocorrelation), `tau_model` (the model's kpacf in Kendall's
-#'   tau, as [ktau()]), `n` (the number of pairs) and, with `B > 0`, `lo` and `hi`.
+#'   tau, as [ktau()]), `n` (the number of pairs) and, with `B > 0`, `lo` and `hi`. The model-free method (for copula
+#'   data alone) has only `lag`, `tau_data` and `n`. [plot.ktauhat()] plots the kpacf and the autocorrelations of
+#'   its Gaussian twin.
 #' @export
 #' @examples
 #' set.seed(1)
@@ -53,6 +55,8 @@
 #' # the model fitted to other data: the empirical values depart from its kpacf
 #' other <- sdvinecop(arfactcop(lambda = 0.5, w = 0.5), pairs = list(pc("gumbel")))
 #' ktauhat(other, u, lagmax = 8, B = 50)
+#' # no model: the kpacf estimated without assuming any pair copula
+#' ktauhat(u, lagmax = 8)
 setGeneric("ktauhat", function(object, data, lagmax = 20, ...) standardGeneric("ktauhat"),
            signature = "object")
 
@@ -150,6 +154,7 @@ ktauhat_core <- function(pairs, u, tau_model, L, keep, B, level, sim1, cores) {
     attr(out, "level") <- level
   }
   if (keep > 0L) attr(out, "pairs") <- dv_level_tau_r(pairs[seq_len(keep)], u, keep)$pairs
+  class(out) <- c("ktauhat", "data.frame")
   out
 }
 
