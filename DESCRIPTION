@@ -92,6 +92,7 @@ Collate:
     'tsscore.R'
     'ktauhat.R'
     'kpacf-np.R'
+    'lostinfo.R'
     'armaorder.R'
     'tscop-package.R'
     'RcppExports.R'
