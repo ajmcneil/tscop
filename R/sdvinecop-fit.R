@@ -332,22 +332,8 @@ dv_negll_gr <- function(z, lay, K, u) {
 }
 
 # Effective lag at the free vector z.
-dv_K_at <- function(z, lay, tautol, maxlag, deltol = NA_real_) {
-  lay$ops$effective_lag(z[seq_len(lay$nk)], lay$K0, tautol, maxlag, deltol)
-}
-
-# The stored deltol as a constructor argument (NULL if unset).
-dv_deltol_arg <- function(deltol) if (is.na(deltol)) NULL else deltol
-
-# `trunc = c` for a fit: the model with deltol = c / n, n the number of
-# observations used in the likelihood. NULL leaves the stored rule alone.
-dv_apply_trunc <- function(object, trunc, n) {
-  if (is.null(trunc)) return(object)
-  if (!is.numeric(trunc) || length(trunc) != 1L || is.na(trunc) || !is.finite(trunc) || trunc <= 0) {
-    stop("'trunc' must be NULL or a positive number")
-  }
-  object@deltol <- as.numeric(trunc) / n
-  object
+dv_K_at <- function(z, lay, tautol, maxlag) {
+  lay$ops$effective_lag(z[seq_len(lay$nk)], lay$K0, tautol, maxlag)
 }
 
 # ---- effective-lag rule ----------------------------------------------------
@@ -489,7 +475,7 @@ dv_build_model <- function(object, z, lay, K, limit) {
   if (!is.null(vt)) names(vt) <- c("delta1", "delta2")
   v2p <- lay$vttype == "v2p"
   m <- sdvinecop(kp, pairs = pairs, tail = object@tail, tautol = object@tautol,
-                deltol = dv_deltol_arg(object@deltol), maxlag = object@maxlag, vt = vt, vttype = lay$vttype,
+                maxlag = object@maxlag, vt = vt, vttype = lay$vttype,
                 vtshape = if (v2p) dv_kappa_from_free(z, lay) else NULL, vtfix = object@vtfix,
                 nl = if (is.na(object@nl)) "auto" else object@nl, nltau = object@nltau)
   m@vtpar <- object@vtpar
@@ -519,7 +505,7 @@ dv_fit_all <- function(u, object, init, control) {
     lin@L <- NA_integer_
     f1 <- dv_fit_core(u, lin, NULL, control)
     m1 <- dv_build_model(lin, f1$z, f1$lay, f1$K, f1$limit)
-    start <- sdvinecop(m1@kpacf, pairs = m1@pairs, tail = m1@tail, tautol = m1@tautol, deltol = dv_deltol_arg(m1@deltol), maxlag = m1@maxlag, vt = m1@vt,
+    start <- sdvinecop(m1@kpacf, pairs = m1@pairs, tail = m1@tail, tautol = m1@tautol, maxlag = m1@maxlag, vt = m1@vt,
                        vttype = "v2p", vtshape = object@vtshape, vtfix = object@vtfix,
                        nl = if (is.na(object@nl)) "auto" else object@nl, nltau = object@nltau)
     start@vtpar <- object@vtpar
@@ -541,9 +527,8 @@ dv_fit_core <- function(u, object, init, control) {
   lay <- st$lay
   z0 <- st$z0
   tautol <- object@tautol
-  deltol <- object@deltol
   maxlag <- object@maxlag
-  K_start <- dv_K_at(z0, lay, tautol, maxlag, deltol)$K
+  K_start <- dv_K_at(z0, lay, tautol, maxlag)$K
   if (dv_negll(z0, lay, K_start, u) >= 1e10) {
     stop("the starting values are infeasible for these data (a BB1 copula needs |tau| >= 1 - 1/delta at its lag)")
   }
@@ -594,7 +579,7 @@ dv_fit_core <- function(u, object, init, control) {
     }
     out
   }
-  K_of <- function(z) dv_K_at(z, lay, tautol, maxlag, deltol)$K
+  K_of <- function(z) dv_K_at(z, lay, tautol, maxlag)$K
   ll_of <- function(z, K) -dv_negll(z, lay, K, u)
   # Staged fit: a long effective lag makes every evaluation expensive, so the
   # first optimisation uses the first K1 pair copulas only (loose tolerance);
@@ -621,7 +606,7 @@ dv_fit_core <- function(u, object, init, control) {
       res <- dv_k_rule(fit_fixed, K_of, ll_of, res$K, res$z)
     }
   }
-  limit <- dv_K_at(res$z, lay, tautol, maxlag, deltol)$limit
+  limit <- dv_K_at(res$z, lay, tautol, maxlag)$limit
   if (res$K != K_of(res$z)) limit <- "tol"
   c(res, list(lay = lay, st = st, limit = limit, loglik = ll_of(res$z, res$K), u = u))
 }
@@ -671,27 +656,12 @@ dv_fit_core <- function(u, object, init, control) {
 #'   zero), at the boundary of a BB1 copula's feasible region, and for
 #'   pseudo-observations.
 #'
-#'   The effective lag rule is that of the model: `tautol`, or the information
-#'   tolerance `deltol` if it was set (see [sdvinecop()]). With `trunc = c` the
-#'   fit uses `deltol = c / n` instead, where `n` is the number of observations
-#'   used in the likelihood, so that the truncation error is of the order of
-#'   the sampling error whatever the sample size; `trunc = 0.1` is recommended.
-#'   The fitted model stores the absolute `deltol` (not `c`), so `predict`,
-#'   `tssim` and `resid` use the same lag. Refitting a fitted model to other
-#'   data without `trunc` keeps the stored `deltol`, which is not rescaled to
-#'   the new sample size: pass `trunc` again, for example in an expanding
-#'   window.
-#'
-#' @param trunc `NULL` (default: use the rule stored in the model) or a positive
-#'   number `c` (for [sdvinecop-class] and [vtscop-class] models with a d-vine
-#'   base): for this fit use `deltol = c / n` as the tolerance of the effective
-#'   lag rule.
 #' @return For a [sdvinecop-class] model, an object of class
 #'   [sdvinecopfit-class].
 #' @export
 setMethod("tsfit", signature(U = "ANY", object = "sdvinecop"),
   function(U, object, pseudo = TRUE, se = FALSE, B = 200, init = NULL,
-           control = list(), bootstart = "fitted", cores = 1L, trunc = NULL, ...) {
+           control = list(), bootstart = "fitted", cores = 1L, ...) {
     if (object@mode != "tied") {
       stop("free-mode d-vine models cannot be fitted; specify a tied model (an armacop with pc() specifications)")
     }
@@ -707,7 +677,6 @@ setMethod("tsfit", signature(U = "ANY", object = "sdvinecop"),
     bootstart <- match.arg(bootstart, c("fitted", "user"))
     u <- check_complete_copula_data(U, min_n = 20L)
     n <- length(u)
-    object <- dv_apply_trunc(object, trunc, n)
     fit <- dv_fit_all(u, object, init, control)
     lay <- fit$lay
     z <- fit$z
@@ -814,6 +783,7 @@ setMethod("show", "sdvinecopfit", function(object) {
   cat("effective lag K = ", m@K, " (tautol = ", m@tautol, ")",
       if (object@nrefit > 0L) paste0("; started at ", object@Kstart, ", ", object@nrefit, " refit(s)"),
       "\n", sep = "")
+  dv_show_lostinfo(m)
   dv_show_L(m)
   cat("estimates:\n")
   if (object@se_method == "none") {

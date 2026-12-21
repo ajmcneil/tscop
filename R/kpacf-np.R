@@ -121,8 +121,7 @@ plot.ktauhat <- function(x, which = c("kpacf", "kacf"), ...) {
   if ("kpacf" %in% which) {
     has_band <- all(c("lo", "hi") %in% names(x))
     lim <- if (is.null(tm)) stats::qnorm(0.975) * 2 / (3 * sqrt(x$n)) else NULL
-    panel(x$tau_data, c(tm, if (has_band) c(x$lo, x$hi)), list(ylab = "Kendall partial autocorrelation",
-          main = "kpacf"), if (!is.null(lim)) c(lim, -lim))
+    panel(x$tau_data, c(tm, if (has_band) c(x$lo, x$hi)), list(ylab = "kpacf", main = ""), if (!is.null(lim)) c(lim, -lim))
     if (has_band) {
       graphics::lines(lag, x$lo, type = "s", lty = 2, col = 4)
       graphics::lines(lag, x$hi, type = "s", lty = 2, col = 4)
@@ -134,7 +133,7 @@ plot.ktauhat <- function(x, which = c("kpacf", "kacf"), ...) {
     if (!is.null(tm)) graphics::points(lag, tm, pch = 19, col = 2)
   }
   if ("kacf" %in% which) {
-    panel(res$kacf, res$kacf_model, list(ylab = "Kendall autocorrelation of the Gaussian twin", main = "kacf"))
+    panel(res$kacf, res$kacf_model, list(ylab = "kacf Gaussian twin", main = ""))
     if (!is.null(tm)) graphics::points(lag, res$kacf_model, pch = 19, col = 2)
   }
   invisible(res)

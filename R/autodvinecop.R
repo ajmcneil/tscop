@@ -93,13 +93,13 @@ dv_tau_positive <- function(model, k) {
 }
 
 # Starting model for the search: a fitted d-vine of the same data.
-dv_auto_start <- function(U, start, tautol, maxlag, pseudo, control, deltol = NULL, trunc = NULL) {
-  if (is(start, "sdvinecopfit")) return(tsfit(U, start@model, pseudo = pseudo, control = control, trunc = trunc))
-  if (is(start, "sdvinecop")) return(tsfit(U, start, pseudo = pseudo, control = control, trunc = trunc))
+dv_auto_start <- function(U, start, tautol, maxlag, pseudo, control) {
+  if (is(start, "sdvinecopfit")) return(tsfit(U, start@model, pseudo = pseudo, control = control))
+  if (is(start, "sdvinecop")) return(tsfit(U, start, pseudo = pseudo, control = control))
   if (is(start, "armacopfit") || is(start, "arfactcopfit")) start <- start@model
   if (is(start, "gausscop")) {
-    return(tsfit(U, sdvinecop(start, tautol = tautol, maxlag = maxlag, deltol = deltol), pseudo = pseudo,
-                 control = control, trunc = trunc))
+    return(tsfit(U, sdvinecop(start, tautol = tautol, maxlag = maxlag), pseudo = pseudo,
+                 control = control))
   }
   stop("'start' must be an armacop (or arfactcop) model or fit, or a sdvinecop or sdvinecopfit object")
 }
@@ -131,10 +131,7 @@ dv_accept <- function(ic_new, ic0, ll_new, ll0, accepttol) {
 #' Kendall's tau at the lag changes in a refit, the rotations for the new sign
 #' are also tried. A substitution is accepted if the criterion falls and the deviance gain
 #' \eqn{2(\log L_{\mathrm{new}} - \log L_{\mathrm{old}})} exceeds `accepttol`, the same bar for every family; the
-#' lag stays Gaussian otherwise. The criterion condition is what makes `accepttol = 0` mean the plain criterion
-#' and stops a two-parameter family (`aux`) from winning on a gain smaller than its own parameter charge. For
-#' one-parameter families it is implied by the bar, and under BIC it is the binding condition for `"t"` and
-#' `"bb1"` once `log(n)` exceeds `accepttol`. Lags at which Kendall's tau
+#' lag stays Gaussian otherwise. Lags at which Kendall's tau
 #' is below the effective-lag tolerance `tautol` are skipped (every family is
 #' then the independence copula). The search stops after `nstrike` consecutive
 #' lags whose improvement is below `ICtol`, or when lag `nreplace` has been
@@ -164,20 +161,15 @@ dv_accept <- function(ic_new, ic0, ll_new, ll0, accepttol) {
 #' @param ntop number of screened candidates refitted jointly.
 #' @param accepttol the bar on the deviance gain \eqn{2(\log L_{\mathrm{new}} - \log L_{\mathrm{old}})} that a
 #'   substitution must exceed, for every family; the criterion must also fall (default 4). `accepttol = 0` gives the plain
-#'   criterion, as in the original `auto_dvine` and in earlier versions of the package. With many candidate families chance
+#'   criterion rule, as in the original `auto_dvine` and in earlier versions of the package. With many candidate families chance
 #'   improvements are to be expected on Gaussian data: in simulations with the true ARMA order, 11 to 29% of the
 #'   Gaussian lags were replaced by chance with `accepttol = 0` and about 2% with 4, the value being calibrated by
 #'   simulation. The aim is parsimony; it is not a proven improvement in prediction. `log(n)` is
 #'   recommended for long series (a BIC-style charge per lag). With a positive `accepttol` an improvement below it
 #'   counts as a strike, so the search can stop earlier.
 #' @param pseudo `TRUE` if `U` are pseudo-observations; passed to [tsfit()].
-#' @param tautol,maxlag,deltol effective lag settings for new models (ignored if
-#'   `start` is already a d-vine). The search does not depend on them: it only
-#'   forwards them to the models it builds, and the rule that skips lags with
-#'   \eqn{|\tau_k| \le} `tautol` is unchanged. See [sdvinecop()] for `deltol`.
-#' @param trunc `NULL` (default) or a positive number `c`: each model is fitted
-#'   with the effective lag rule `deltol = c / n` (see [tsfit()]; `c = 0.1` is
-#'   recommended). It also applies when `start` is already a d-vine.
+#' @param tautol,maxlag effective lag settings for new models (ignored if
+#'   `start` is already a d-vine).
 #' @param control list of control parameters for [stats::optim()].
 #' @param verbose logical: print a line per lag.
 #'
@@ -205,7 +197,7 @@ dv_accept <- function(ic_new, ic0, ll_new, ll0, accepttol) {
 autodvinecop <- function(U, start, nreplace = 10, choices = .auto_choices, aux = NULL,
                          criterion = "AIC", ICtol = 0.5, nstrike = 3, screen = TRUE,
                          ntop = 2, accepttol = 4, pseudo = TRUE, tautol = 1e-4, maxlag = Inf,
-                         deltol = NULL, trunc = NULL, control = list(), verbose = TRUE) {
+                         control = list(), verbose = TRUE) {
   criterion <- match.arg(criterion, c("AIC", "BIC", "AICc"))
   choices <- tolower(choices)
   if (!all(choices %in% .auto_allowed)) {
@@ -229,7 +221,7 @@ autodvinecop <- function(U, start, nreplace = 10, choices = .auto_choices, aux =
     stop("autodvinecop does not support models with nonlinear v-transforms (vttype = \"v2p\")", call. = FALSE)
   }
 
-  best <- dv_auto_start(U, start, tautol, maxlag, pseudo, control, deltol, trunc)
+  best <- dv_auto_start(U, start, tautol, maxlag, pseudo, control)
   K0 <- length(best@model@pairs)
   pad <- 0L
   strike <- 0L
@@ -281,10 +273,10 @@ autodvinecop <- function(U, start, nreplace = 10, choices = .auto_choices, aux =
     base_pairs <- c(cur@pairs, rep(list(pc("gauss")), pad))
     fit_with <- function(sp) {
       m <- sdvinecop(cur@kpacf, pairs = c(base_pairs, list(sp)), tail = cur@tail,
-                    tautol = cur@tautol, deltol = dv_deltol_arg(cur@deltol), maxlag = cur@maxlag,
+                    tautol = cur@tautol, maxlag = cur@maxlag,
                     vt = if (length(cur@vt)) cur@vt else NULL, vtfix = cur@vtfix)
       m@vtpar <- cur@vtpar
-      tryCatch(suppressWarnings(tsfit(u, m, pseudo = pseudo, control = control, trunc = trunc)),
+      tryCatch(suppressWarnings(tsfit(u, m, pseudo = pseudo, control = control)),
                error = function(err) NULL)
     }
     fits <- lapply(sel, fit_with)

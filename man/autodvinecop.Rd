@@ -19,8 +19,6 @@ autodvinecop(
   pseudo = TRUE,
   tautol = 1e-04,
   maxlag = Inf,
-  deltol = NULL,
-  trunc = NULL,
   control = list(),
   verbose = TRUE
 )
@@ -58,7 +56,7 @@ about one more fit per search on average.}
 
 \item{accepttol}{the bar on the deviance gain \eqn{2(\log L_{\mathrm{new}} - \log L_{\mathrm{old}})} that a
 substitution must exceed, for every family; the criterion must also fall (default 4). \code{accepttol = 0} gives the plain
-criterion, as in the original \code{auto_dvine} and in earlier versions of the package. With many candidate families chance
+criterion rule, as in the original \code{auto_dvine} and in earlier versions of the package. With many candidate families chance
 improvements are to be expected on Gaussian data: in simulations with the true ARMA order, 11 to 29\% of the
 Gaussian lags were replaced by chance with \code{accepttol = 0} and about 2\% with 4, the value being calibrated by
 simulation. The aim is parsimony; it is not a proven improvement in prediction. \code{log(n)} is
@@ -67,14 +65,8 @@ counts as a strike, so the search can stop earlier.}
 
 \item{pseudo}{\code{TRUE} if \code{U} are pseudo-observations; passed to \code{\link[=tsfit]{tsfit()}}.}
 
-\item{tautol, maxlag, deltol}{effective lag settings for new models (ignored if
-\code{start} is already a d-vine). The search does not depend on them: it only
-forwards them to the models it builds, and the rule that skips lags with
-\eqn{|\tau_k| \le} \code{tautol} is unchanged. See \code{\link[=sdvinecop]{sdvinecop()}} for \code{deltol}.}
-
-\item{trunc}{\code{NULL} (default) or a positive number \code{c}: each model is fitted
-with the effective lag rule \code{deltol = c / n} (see \code{\link[=tsfit]{tsfit()}}; \code{c = 0.1} is
-recommended). It also applies when \code{start} is already a d-vine.}
+\item{tautol, maxlag}{effective lag settings for new models (ignored if
+\code{start} is already a d-vine).}
 
 \item{control}{list of control parameters for \code{\link[stats:optim]{stats::optim()}}.}
 
@@ -104,10 +96,7 @@ parameter); only the best \code{ntop} candidates are refitted jointly with
 Kendall's tau at the lag changes in a refit, the rotations for the new sign
 are also tried. A substitution is accepted if the criterion falls and the deviance gain
 \eqn{2(\log L_{\mathrm{new}} - \log L_{\mathrm{old}})} exceeds \code{accepttol}, the same bar for every family; the
-lag stays Gaussian otherwise. The criterion condition is what makes \code{accepttol = 0} mean the plain criterion
-and stops a two-parameter family (\code{aux}) from winning on a gain smaller than its own parameter charge. For
-one-parameter families it is implied by the bar, and under BIC it is the binding condition for \code{"t"} and
-\code{"bb1"} once \code{log(n)} exceeds \code{accepttol}. Lags at which Kendall's tau
+lag stays Gaussian otherwise. Lags at which Kendall's tau
 is below the effective-lag tolerance \code{tautol} are skipped (every family is
 then the independence copula). The search stops after \code{nstrike} consecutive
 lags whose improvement is below \code{ICtol}, or when lag \code{nreplace} has been

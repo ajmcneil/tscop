@@ -46,7 +46,6 @@ tsfit(U, object, ...)
   control = list(),
   bootstart = "fitted",
   cores = 1L,
-  trunc = NULL,
   ...
 )
 
@@ -60,7 +59,6 @@ tsfit(U, object, ...)
   control = list(),
   bootstart = "fitted",
   cores = 1L,
-  trunc = NULL,
   ...
 )
 
@@ -118,11 +116,6 @@ rule.}
 \link[=tsmod-class]{tsmod}, \link[=sdvinecop-class]{sdvinecop} or \link[=vtscop-class]{vtscop} model (default 1; not on
 Windows). The simulated series are generated first and the refits use no
 random numbers, so the results do not depend on \code{cores}.}
-
-\item{trunc}{\code{NULL} (default: use the rule stored in the model) or a positive
-number \code{c} (for \link[=sdvinecop-class]{sdvinecop} and \link[=vtscop-class]{vtscop} models with a d-vine
-base): for this fit use \code{deltol = c / n} as the tolerance of the effective
-lag rule.}
 
 \item{method}{estimation method for a \link[=tsmod-class]{tsmod} model: \code{"twostage"}
 (default) or \code{"joint"}, joint maximum likelihood of the margin and copula
@@ -212,17 +205,6 @@ Free-mode models cannot be fitted. The data must be complete.
 unreliable where a rotated copula switches rotation (Kendall's tau near
 zero), at the boundary of a BB1 copula's feasible region, and for
 pseudo-observations.
-
-The effective lag rule is that of the model: \code{tautol}, or the information
-tolerance \code{deltol} if it was set (see \code{\link[=sdvinecop]{sdvinecop()}}). With \code{trunc = c} the
-fit uses \code{deltol = c / n} instead, where \code{n} is the number of observations
-used in the likelihood, so that the truncation error is of the order of
-the sampling error whatever the sample size; \code{trunc = 0.1} is recommended.
-The fitted model stores the absolute \code{deltol} (not \code{c}), so \code{predict},
-\code{tssim} and \code{resid} use the same lag. Refitting a fitted model to other
-data without \code{trunc} keeps the stored \code{deltol}, which is not rescaled to
-the new sample size: pass \code{trunc} again, for example in an expanding
-window.
 }
 \section{Methods (by class)}{
 \itemize{
